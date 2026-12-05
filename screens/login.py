@@ -18,7 +18,7 @@ from ui_components import (
 def build(app):
     """چیدمان صفحه ورود را می‌سازد."""
     body = form_body(app)
-    header(app, body, "ورود امن به فروشگاه", "خوش برگشتی", "وارد حساب خودت شو و ادامه بده.")
+    header(app, body, "ورود امن به فروشگاه", "خوش آمدید", "وارد حساب خودت شو و ادامه بده.")
     status(app, body)
     app.login_user_entry = add_field(app, body, "نام کاربری", "نام کاربری‌ات را وارد کن", "◉", pady=13)
     app.login_pass_entry = add_field(app, body, "رمز عبور", "رمز عبور حساب", "⌑", password=True, pady=6)
