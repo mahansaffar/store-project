@@ -253,7 +253,9 @@ class SellerDashboard:
         win.configure(bg=BG)
         win.transient(self.root)
         win.grab_set()
-        win.geometry("510x540")
+        # ارتفاع بیشتر باعث می‌شود دکمهٔ ذخیره در اندازهٔ اولیهٔ پنجره دیده شود.
+        win.geometry("510x680")
+        win.minsize(480, 650)
         body = tk.Frame(win, bg=PAPER, padx=22, pady=18)
         body.pack(fill="both", expand=True, padx=14, pady=14)
         tk.Label(body, text="اطلاعات محصول", bg=PAPER, fg=PLUM,
