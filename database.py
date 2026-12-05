@@ -257,6 +257,20 @@ def delete_category(category_id):
             if used:
                 return False, "این دسته‌بندی محصول دارد؛ ابتدا محصولات آن را منتقل یا حذف کنید."
             conn.execute("DELETE FROM categories WHERE id=?", (int(category_id),))
+
+            # اگر آخرین دسته‌بندی حذف شد، شمارندهٔ AUTOINCREMENT را هم بازنشانی کن.
+            remaining = conn.execute(
+                "SELECT COUNT(*) AS n FROM categories"
+            ).fetchone()["n"]
+            if remaining == 0:
+                sequence_table = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sqlite_sequence'"
+                ).fetchone()
+                if sequence_table:
+                    conn.execute(
+                        "DELETE FROM sqlite_sequence WHERE name='categories'"
+                    )
+
             conn.commit()
         return True, "دسته‌بندی حذف شد."
     except (sqlite3.Error, OSError, ValueError, RuntimeError) as exc:
