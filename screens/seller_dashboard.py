@@ -62,8 +62,9 @@ class SellerDashboard:
             ("products", "▣   مدیریت محصولات", self.show_products),
             ("categories", "▤   دسته‌بندی‌ها", self.show_categories),
             ("orders", "▧   سفارش‌ها", self.show_orders),
-            ("stores", "▦   فروشگاه‌ها", self.show_stores),
         ]
+        if self.role == "admin":
+            items.append(("access", "♙   مدیریت دسترسی‌ها", self.show_access_management))
         for key, label, command in items:
             button = tk.Button(
                 self.sidebar, text=label, command=command, anchor="e",
@@ -144,8 +145,7 @@ class SellerDashboard:
             card = self._card(cards, title, "—" if value is None else f"{value:,}")
             card.pack(side="right", fill="x", expand=True, padx=(0, 10), pady=(0, 12))
         sales = "—" if stats["sales"] is None else f'{stats["sales"]:,} تومان'
-        sales_card = self._card(self.main, "مجموع مبلغ سفارش‌ها", sales,
-                                "جمع total_price سفارش‌های ثبت‌شده")
+        sales_card = self._card(self.main, "مجموع مبلغ سفارش‌ها", sales)
         sales_card.pack(fill="x", pady=(0, 14))
 
         panel = tk.Frame(self.main, bg=PAPER, highlightbackground=LINE, highlightthickness=1)
@@ -164,12 +164,6 @@ class SellerDashboard:
                       fg=PLUM, activebackground="#eadce7", relief="flat",
                       font=("Vazirmatn", 10, "bold"), padx=16, pady=10,
                       cursor="hand2").pack(side="right", padx=(0, 8))
-        tk.Label(panel, text="توجه: مدیریت سه فروشگاه هنوز به‌صورت مستقل قابل ذخیره نیست؛ "
-                 "ساختار فعلی products ستون شناسه فروشگاه ندارد و جدول stores نیز در طرح اصلی دیتابیس تعریف نشده است.",
-                 bg=PAPER, fg="#8a5a35", font=("Vazirmatn", 9),
-                 anchor="e", justify="right", wraplength=850).pack(
-                     fill="x", padx=18, pady=(4, 18))
-
     def _tree(self, parent, columns, headings, widths=None):
         holder = tk.Frame(parent, bg=PAPER)
         holder.pack(fill="both", expand=True)
@@ -468,23 +462,86 @@ class SellerDashboard:
                   relief="flat", font=("Vazirmatn", 10, "bold"), pady=8).pack(
                       fill="x", padx=20, pady=18)
 
-    def show_stores(self):
-        self._activate("stores")
+    def show_access_management(self):
+        """صفحه مدیریت دسترسی فروشندگی؛ فقط برای مدیر سیستم."""
+        if self.role != "admin":
+            messagebox.showerror(
+                "عدم دسترسی",
+                "فقط مدیر سیستم اجازه مدیریت دسترسی کاربران را دارد.",
+                parent=self.root,
+            )
+            return
+        self._activate("access")
         self._clear()
-        self._header("مدیریت فروشگاه‌ها", "بررسی امکان مدیریت چند فروشگاه با ساختار فعلی دیتابیس")
-        panel = tk.Frame(self.main, bg=PAPER, highlightbackground=LINE, highlightthickness=1)
-        panel.pack(fill="x", pady=5)
-        tk.Label(panel, text="ساختار فعلی store.db از مدیریت مستقل سه فروشگاه پشتیبانی نمی‌کند.",
-                 bg=PAPER, fg=PLUM, font=("Vazirmatn", 14, "bold"),
-                 anchor="e").pack(fill="x", padx=20, pady=(20, 8))
-        tk.Label(panel,
-                 text="در طرح موجود، جدول‌های users، categories، products، orders و order_items تعریف شده‌اند؛ "
-                      "اما جدول stores و ستون store_id در products وجود ندارند. برای اینکه موجودی و کالاهای "
-                      "هر فروشگاه با هم قاطی نشوند، این قابلیت را به‌صورت ظاهری یا با دادهٔ ساختگی فعال نکرده‌ام. "
-                      "اضافه‌کردن آن به تغییر ساختار دیتابیس نیاز دارد و برخلاف شرط «عدم تغییر دیتابیس» است.",
-                 bg=PAPER, fg=MUTED, font=("Vazirmatn", 10),
-                 anchor="e", justify="right", wraplength=850).pack(
-                     fill="x", padx=20, pady=(0, 20))
+        self._header("مدیریت دسترسی کاربران", "تعیین اینکه کدام کاربران اجازه ورود به پنل فروشنده را داشته باشند")
+        self._toolbar(self.main, [
+            ("فعال‌سازی فروشندگی", lambda: self._set_selected_seller_access(True)),
+            ("لغو دسترسی فروشندگی", lambda: self._set_selected_seller_access(False)),
+            ("به‌روزرسانی فهرست", self._load_access_users),
+        ])
+        self.access_tree = self._tree(
+            self.main,
+            ("id", "full_name", "username", "role"),
+            ("شناسه", "نام و نام خانوادگی", "نام کاربری", "سطح دسترسی"),
+            (70, 220, 190, 150),
+        )
+        self._load_access_users()
+
+    def _load_access_users(self):
+        if self.role != "admin":
+            return
+        try:
+            rows = database.list_users_for_access_management(self.user["id"])
+            self.access_tree.delete(*self.access_tree.get_children())
+            role_labels = {"admin": "مدیر سیستم", "seller": "فروشنده", "user": "کاربر عادی"}
+            for row in rows:
+                role = str(row["role"] or "user").lower()
+                self.access_tree.insert(
+                    "", "end", iid=str(row["id"]),
+                    values=(
+                        row["id"], row["full_name"] or "—",
+                        row["username"], role_labels.get(role, role),
+                    ),
+                )
+        except Exception as exc:
+            self._error(exc)
+
+    def _set_selected_seller_access(self, enabled):
+        if self.role != "admin":
+            messagebox.showerror(
+                "عدم دسترسی",
+                "فقط مدیر سیستم اجازه مدیریت دسترسی کاربران را دارد.",
+                parent=self.root,
+            )
+            return
+        user_id = self._selected_id(self.access_tree)
+        if user_id is None:
+            return
+        selected = self.access_tree.item(str(user_id), "values")
+        selected_role = str(selected[3]) if selected else ""
+        if selected_role == "مدیر سیستم":
+            messagebox.showwarning(
+                "امکان تغییر وجود ندارد",
+                "نقش مدیر سیستم از این بخش قابل تغییر نیست.",
+                parent=self.root,
+            )
+            return
+        action = "فعال‌سازی" if enabled else "لغو"
+        if not messagebox.askyesno(
+            "تأیید تغییر دسترسی",
+            f"آیا از {action} دسترسی فروشندگی برای این کاربر مطمئن هستید؟",
+            parent=self.root,
+        ):
+            return
+        ok, msg = database.set_user_seller_access(
+            self.user["id"], user_id, enabled
+        )
+        if ok:
+            self._load_access_users()
+            messagebox.showinfo("انجام شد", msg, parent=self.root)
+        else:
+            messagebox.showerror("خطا", msg, parent=self.root)
+
 
 
 def build(app, user):
