@@ -355,3 +355,58 @@ def update_order_status(order_id, status):
         return True, "وضعیت سفارش به‌روزرسانی شد."
     except (sqlite3.Error, OSError, ValueError, RuntimeError) as exc:
         return False, str(exc)
+
+
+def list_users_for_access_management(actor_user_id):
+    """فهرست کاربران برای مدیر سیستم؛ فقط اطلاعات غیرحساس حساب را برمی‌گرداند."""
+    with _connection() as conn:
+        actor = conn.execute(
+            "SELECT role FROM users WHERE id = ? LIMIT 1",
+            (int(actor_user_id),),
+        ).fetchone()
+        if not actor or str(actor["role"]).strip().lower() != "admin":
+            raise PermissionError("فقط مدیر سیستم اجازه مدیریت دسترسی کاربران را دارد.")
+        _require_table(conn, "users", {"id", "username", "full_name", "role"})
+        return [dict(row) for row in conn.execute(
+            """SELECT id, username, full_name, role
+               FROM users
+               ORDER BY CASE LOWER(role)
+                   WHEN 'admin' THEN 0 WHEN 'seller' THEN 1 ELSE 2 END,
+                   full_name COLLATE NOCASE, username COLLATE NOCASE"""
+        ).fetchall()]
+
+
+def set_user_seller_access(actor_user_id, target_user_id, enabled):
+    """فعال/غیرفعال‌کردن نقش فروشنده؛ فقط مدیر می‌تواند این عملیات را انجام دهد."""
+    try:
+        actor_user_id = int(actor_user_id)
+        target_user_id = int(target_user_id)
+        if actor_user_id == target_user_id:
+            return False, "امکان تغییر دسترسی حساب خودتان از این بخش وجود ندارد."
+        new_role = "seller" if bool(enabled) else "user"
+        with _connection() as conn:
+            actor = conn.execute(
+                "SELECT role FROM users WHERE id = ? LIMIT 1",
+                (actor_user_id,),
+            ).fetchone()
+            if not actor or str(actor["role"]).strip().lower() != "admin":
+                return False, "فقط مدیر سیستم اجازه مدیریت دسترسی کاربران را دارد."
+            target = conn.execute(
+                "SELECT role FROM users WHERE id = ? LIMIT 1",
+                (target_user_id,),
+            ).fetchone()
+            if not target:
+                return False, "کاربر موردنظر پیدا نشد."
+            if str(target["role"]).strip().lower() == "admin":
+                return False, "دسترسی مدیر سیستم از این بخش قابل تغییر نیست."
+            conn.execute(
+                "UPDATE users SET role = ? WHERE id = ?",
+                (new_role, target_user_id),
+            )
+            conn.commit()
+        return True, (
+            "دسترسی فروشندگی فعال شد." if enabled
+            else "دسترسی فروشندگی لغو شد؛ حساب به کاربر عادی تغییر کرد."
+        )
+    except (sqlite3.Error, OSError, ValueError, RuntimeError) as exc:
+        return False, str(exc)
